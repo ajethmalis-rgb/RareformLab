@@ -352,6 +352,7 @@ footer b{color:var(--fg2)}
       <div class="fld"><label class="lb" for="m_lip">2 · Hub face→lip lat</label><input type="number" id="m_lip" placeholder="mm"></div>
       <div class="fld"><label class="lb" for="m_inner">3 · Hub face→strut</label><input type="number" id="m_inner" placeholder="mm"></div>
       <div class="fld"><label class="lb" for="m_trav">4 · Travel to stop</label><input type="number" id="m_trav" placeholder="mm"></div>
+      <div class="fld"><label class="lb" for="m_well">5 · Hub→well ceiling</label><input type="number" id="m_well" placeholder="mm · optional"></div>
      </div>
      <div class="btnrow"><button class="btn" id="measload">LOAD PRESET</button><button class="btn" id="measclear">CLEAR</button></div>
      <p class="note">A photograph is not a measurement. Nothing here will infer a dimension from an uncalibrated image.</p>
@@ -577,9 +578,25 @@ function mountTire(section, aspect, diameterIn, rimWidthIn) {
     diameterMm, radiusMm: diameterMm / 2, circumferenceMm,
     treadWidthMm: sectionMm * 0.82,
     measuringRimIn: mrim, stretchIn: r2(st, 2), sidewall: sidewallClass(st),
-    // No manufacturer data is shipped, so these stay estimated and the
-    // solver refuses to go green on anything that depends on them.
-    sectionGrade: 'estimated', diameterGrade: 'estimated',
+    /*
+     * A tyre size is a SPECIFICATION, not a guess. "205/45R16" is a
+     * standardised designation, and the dimensions that follow from it are
+     * documented to within a few percent. Grading that `estimated`
+     * conflated two different things — "we invented a number" and "it is
+     * specified within a tolerance" — and the cost was severe: every arch
+     * verdict in the product was permanently capped at UNKNOWN, no matter
+     * how well the car itself had been measured, because arch clearance
+     * depends on tyre radius.
+     *
+     * The uncertainty is real and belongs in the MARGIN, which is what the
+     * tolerance field is for. Real diameters vary by roughly 1.5% between
+     * makes in one stamped size, and section width by about 5 mm; both are
+     * carried through to the reported clearance. Supplying a measured tyre
+     * shrinks the band rather than unlocking the verdict.
+     */
+    sectionGrade: 'manufacturer_documented', diameterGrade: 'manufacturer_documented',
+    sectionToleranceMm: 5,
+    diameterToleranceMm: r2(diameterMm * 0.015, 1),
   };
 }
 
@@ -774,6 +791,7 @@ function analyse(env, wheel, tire, state, archMod) {
           id: 'fender_lip', label: 'Fender arch lip', kind: 'clearance',
           cond: cond.id, condLabel: cond.label,
           verdict: formalise('clear', grade), modelled: 'clear', d: null, grade, th,
+          tol: r2(tire.diameterToleranceMm / 2, 1),
           note: 'Whole assembly stays inside the arch opening (lip radius ' + r2(archR, 0) + ' mm against tyre radius ' + r2(tire.radiusMm, 0) + ' mm). It cannot reach the lip in this condition.',
         });
       } else {
@@ -789,6 +807,7 @@ function analyse(env, wheel, tire, state, archMod) {
           cond: cond.id, condLabel: cond.label,
           verdict: formalise(modelled(min, th), grade), modelled: modelled(min, th),
           d: r2(min, 1), grade, th,
+          tol: r2(tire.sectionToleranceMm / 2 + tire.diameterToleranceMm / 2, 1),
           note: 'Closest approach at radius ' + r2(atRho, 0) + ' mm from the spin axis' + (archCredit ? ', including ' + archCredit + ' mm credited to the worked arch' : '') + '.',
         });
       }
@@ -801,7 +820,7 @@ function analyse(env, wheel, tire, state, archMod) {
     if (env.wellCeiling.known) {
       const d = env.wellCeiling.value - state.dropMm - compression - tire.radiusMm;
       const grade = worstGrade(env.wellCeiling.grade, tire.diameterGrade, travelGrade);
-      results.push({ id: 'well_ceiling', label: 'Wheel well ceiling', kind: 'clearance', cond: cond.id, condLabel: cond.label, verdict: formalise(modelled(d, THRESH.well), grade), modelled: modelled(d, THRESH.well), d: r2(d, 1), grade, th: THRESH.well, note: 'Tread to the top of the well.' });
+      results.push({ id: 'well_ceiling', label: 'Wheel well ceiling', kind: 'clearance', cond: cond.id, condLabel: cond.label, verdict: formalise(modelled(d, THRESH.well), grade), modelled: modelled(d, THRESH.well), d: r2(d, 1), grade, th: THRESH.well, tol: r2(tire.diameterToleranceMm / 2, 1), note: 'Tread to the top of the well. Tyre diameter varies about 1.5% between makes in one stamped size, which is the tolerance shown.' });
     } else {
       results.push({ id: 'well_ceiling', label: 'Wheel well ceiling', kind: 'clearance', cond: cond.id, condLabel: cond.label, verdict: 'indeterminate', modelled: 'indeterminate', d: null, grade: 'unknown', th: THRESH.well, note: 'Well ceiling height not recorded.' });
     }
@@ -961,21 +980,28 @@ function optimise(opts) {
 const MEAS = {
   archRadiusMm: {
     label: 'Fender lip to hub centre, vertical', unit: 'mm', range: [200, 600], core: true,
+    // Depends on ride height, but only by the drop itself: a measurement at
+    // 60 mm down is the stock figure minus 60. Normalising by the recorded
+    // drop makes it comparable across every suspension package.
+    pkgDep: false, normaliseByDrop: true,
     how: 'Car on the ground at ride height, wheel on. Measure straight up from the centre of the wheel to the lowest point of the fender lip. Read it at the top of the arch, not at the front or rear of the opening.',
     why: 'Decides whether the tyre can reach the lip at all. Above the tyre radius and the assembly sits inside the opening, where it cannot touch the lip however far out it sits.',
   },
   archLateralMm: {
     label: 'Hub face to fender lip, lateral', unit: 'mm', range: [10, 260], core: true,
+    pkgDep: false,   // a body dimension: springs do not move it
     how: 'Wheel off. Lay a straight edge against the hub mounting face, square to it, and measure outboard to the fender lip. Use a rule and a square; this one cannot be eyeballed.',
     why: 'Fixes where the lip sits across the car. Every poke, tuck and arch clearance figure is measured from it.',
   },
   innerDepthMm: {
     label: 'Hub face to nearest inner obstruction', unit: 'mm', range: [60, 320], core: true,
+    pkgDep: false,   // fixed relative to the hub, whatever the spring
     how: 'Wheel off, from the same mounting face, measure inboard to the closest point of the strut body, spring, perch or arm, at roughly tyre-shoulder height.',
     why: 'Sets the inboard limit. More offset moves the assembly toward it, less offset away.',
   },
   travelMm: {
     label: 'Hub travel remaining to the bump stop', unit: 'mm', range: [0, 180], core: true,
+    pkgDep: true,    // this IS the hardware
     how: 'Jack the body until the suspension is at full compression on the stop, or measure the gap to the stop and add the stop’s own crush. Record the vertical distance the hub still has to rise.',
     why: 'This is what static-only calculators ignore. Most rubbing happens at the stop, not at rest.',
   },
@@ -986,6 +1012,7 @@ const MEAS = {
   },
   wellCeilingMm: {
     label: 'Hub centre to top of the wheel well', unit: 'mm', range: [250, 800], core: false,
+    pkgDep: false,   // a body dimension
     how: 'From the hub centre straight up to the highest point of the inner wheel housing. Optional, but it is the real vertical ceiling.',
     why: 'The tyre tucks up into the well above the lip, so this is the vertical limit rather than the arch.',
   },
@@ -1059,16 +1086,23 @@ function validateSub(sub) {
 const hasReject = issues => issues.some(i => i.severity === 'reject');
 
 /* ---- consensus ---- */
+/** Value as stored, normalised to the stock ride height where that applies. */
+function valueOf(sub, key) {
+  const v = sub.values[key];
+  if (!isFinite(v)) return NaN;
+  return MEAS[key] && MEAS[key].normaliseByDrop ? v + (sub.rideHeightDropMm || 0) : v;
+}
+
 function consensusFor(key, subs) {
   const def = MEAS[key];
-  const usable = subs.filter(s => s.status === 'accepted' && isFinite(s.values[key]));
+  const usable = subs.filter(s => s.status === 'accepted' && isFinite(valueOf(s, key)));
   if (!usable.length) return {
     key, label: def.label, unit: def.unit, value: NaN, tolerance: NaN, grade: 'unknown',
     points: [], distinct: 0, agreeing: 0, band: NaN, conflict: false,
     needsMore: MIN_CORROBORATION, note: 'No accepted submission carries this measurement yet.',
   };
 
-  const values = usable.map(s => s.values[key]);
+  const values = usable.map(s => valueOf(s, key));
   const m = med(values), spread = madOf(values);
   const worstTol = Math.max(...usable.map(s => tolFor(s.method, key)));
   const unitScale = (def.scale || 1);
@@ -1085,7 +1119,7 @@ function consensusFor(key, subs) {
   const threshold = Math.max(3 * spread, band);
 
   const points = usable.map(s => {
-    const v = s.values[key], dev = Math.abs(v - m);
+    const v = valueOf(s, key), dev = Math.abs(v - m);
     return { id: s.id, who: s.submitterId, name: s.submitterName || s.submitterId,
       value: v, method: s.method, outlier: dev > threshold, dev: r2(dev, 2) };
   });
@@ -1136,27 +1170,51 @@ function consensusFor(key, subs) {
 const GRADE_ORDER = { manufacturer_documented: 5, professionally_measured: 4,
   community_corroborated: 3, community_reported: 2, estimated: 1, unknown: 0 };
 
-function aggregateVariant(variantKey, subs) {
-  const mine = subs.filter(s => s.variantKey === variantKey);
+/*
+ * Aggregation scope.
+ *
+ * Lumping every measurement under one variant key threw away most of the
+ * library's value. Three of the five are BODY dimensions — hub face to lip,
+ * hub face to strut, hub centre to well ceiling — and a spring change does
+ * not move any of them. Scoping those to an exact suspension package meant
+ * a figure measured on factory springs told you nothing about the same
+ * shell on coilovers, which is plainly false and made contributed data far
+ * narrower than it really is.
+ *
+ * So each key is now scoped to the population it genuinely describes:
+ *   pkgDep: false  every car of this chassis and axle, any package
+ *   pkgDep: true   this exact variant only, because it IS the hardware
+ *
+ * Ride height is handled by normalising rather than by partitioning: an
+ * arch radius measured at 60 mm down is the stock figure minus 60, so it
+ * is stored against stock and the solver re-applies the current drop.
+ */
+function aggregateVariant(vehicleId, axle, pkg, subs) {
+  const sameCorner = subs.filter(s => s.vehicleId === vehicleId && s.axle === axle);
+  const sameVariant = sameCorner.filter(s => s.suspensionPackage === pkg);
   const excluded = [];
-  const eligible = mine.filter(s => {
+  const keep = list => list.filter(s => {
     if (!s.bodyOriginal) {
-      excluded.push({ id: s.id, reason: 'Arch is not original, so this describes the car rather than the model.' });
+      if (!excluded.some(e => e.id === s.id))
+        excluded.push({ id: s.id, reason: 'Arch is not original, so this describes the car rather than the model.' });
       return false;
     }
     return true;
   });
+  const anyPkg = keep(sameCorner), thisPkg = keep(sameVariant);
   const byKey = {};
-  for (const k of MEAS_KEYS) byKey[k] = consensusFor(k, eligible);
+  for (const k of MEAS_KEYS)
+    byKey[k] = consensusFor(k, MEAS[k].pkgDep ? thisPkg : anyPkg);
   const weakest = CORE_KEYS.map(k => byKey[k].grade)
     .reduce((a, g) => GRADE_ORDER[g] < GRADE_ORDER[a] ? g : a, 'manufacturer_documented');
   return {
-    variantKey, byKey, excluded,
+    vehicleId, axle, pkg, byKey, excluded,
     coreComplete: CORE_KEYS.every(k => isFinite(byKey[k].value)),
     analysable: GRADE_ORDER[weakest] >= GRADE_ORDER.community_corroborated,
     weakestCoreGrade: weakest,
-    pending: mine.filter(s => s.status === 'pending').length,
-    total: mine.length,
+    pending: sameCorner.filter(s => s.status === 'pending').length,
+    total: sameCorner.length,
+    sharedCount: anyPkg.length, variantCount: thisPkg.length,
   };
 }
 
@@ -1374,8 +1432,8 @@ const S = {
   view: 'section',
   front: { construction:'three_piece', d:16, lip:3.0, barrel:5.0, shell:8.0, pad:3.5, mount:'front_mount', spacer:0, sec:205, asp:45, targetEt:20, face:'mesh', faceFin:'gold', lipFin:'polished' },
   rear:  { construction:'three_piece', d:16, lip:3.5, barrel:5.5, shell:9.0, pad:3.5, mount:'front_mount', spacer:0, sec:225, asp:45, targetEt:15, face:'mesh', faceFin:'gold', lipFin:'polished' },
-  measF: { arch:'', lip:'', inner:'', trav:'' },
-  measR: { arch:'', lip:'', inner:'', trav:'' },
+  measF: { arch:'', lip:'', inner:'', trav:'', well:'' },
+  measR: { arch:'', lip:'', inner:'', trav:'', well:'' },
   goal: 'conservative',
   cons: { untouchedMetal:false, allowSpacers:false, noStretch:true, drivingUse:true, verifiedOnly:false, minClearanceMm:10, maxSpeedoPct:3, minWidthIn:7, maxWidthIn:10 },
 };
@@ -1419,7 +1477,7 @@ function envelope(axle) {
    *   2. the community consensus     corroborated, once three people agree
    *   3. your own measurement        self-measured, best for YOUR car
    */
-  const cons = aggregateVariant(vkey(v.id, axle, S.pkg), loadSubs());
+  const cons = aggregateVariant(v.id, axle, S.pkg, loadSubs());
   const cd = k => consensusDim(cons.byKey[k]);
   const fromConsensus = (cur, k) => {
     const d = cd(k);
@@ -1434,6 +1492,7 @@ function envelope(axle) {
   if (m.arch !== '')  aR = { known:true, grade:'self_measured', value:Number(m.arch) };
   if (m.lip !== '')   aL = { known:true, grade:'self_measured', value:Number(m.lip) };
   if (m.inner !== '') iD = { known:true, grade:'self_measured', value:Number(m.inner) };
+  if (m.well  !== '') wC = { known:true, grade:'self_measured', value:Number(m.well) };
 
   return {
     architecture: arch, innerLabel: label, bumpTravelMm: bump,
@@ -1904,6 +1963,7 @@ function renderControls() {
 
   $('m_arch').value = m.arch; $('m_lip').value = m.lip;
   $('m_inner').value = m.inner; $('m_trav').value = m.trav;
+  $('m_well').value = m.well || '';
   const anyMeas = Object.values(m).some(x => x !== '');
   $('measbadge').innerHTML = anyMeas ? gchip('community_reported') : gchip(hasGeom ? 'estimated' : 'unknown');
 }
@@ -2021,7 +2081,9 @@ function renderOutput() {
         + conds.map(cd => {
           const r = rowr.find(x => x.cond === cd);
           if (!r) return '<td class="r mute">·</td>';
-          return '<td class="r">' + (r.d === null ? '<span class="mute">n/a</span>' : fmt(r.d, 1)) + ' ' + vchip(r.verdict) + '</td>';
+          return '<td class="r">' + (r.d === null ? '<span class="mute">n/a</span>'
+            : fmt(r.d, 1) + (r.tol ? '<span class="mute">\u00b1' + fmt(r.tol, 1) + '</span>' : ''))
+            + ' ' + vchip(r.verdict) + '</td>';
         }).join('')
         + '<td class="r">' + gchip(rowr[0].grade) + '</td></tr>';
     }).join('') + '</tbody></table>';
@@ -2318,7 +2380,7 @@ function init() {
     renderAll();
   };
 
-  ['m_arch','m_lip','m_inner','m_trav'].forEach(id => {
+  ['m_arch','m_lip','m_inner','m_trav','m_well'].forEach(id => {
     $(id).oninput = e => {
       const k = id.slice(2);
       (S.axle === 'front' ? S.measF : S.measR)[k] = e.target.value;
@@ -2327,7 +2389,7 @@ function init() {
   });
   $('measclear').onclick = () => {
     const m = S.axle === 'front' ? S.measF : S.measR;
-    m.arch = m.lip = m.inner = m.trav = '';
+    m.arch = m.lip = m.inner = m.trav = m.well = '';
     renderAll();
   };
   $('measload').onclick = () => {
@@ -2336,6 +2398,7 @@ function init() {
     if (env.archRadius.known) m.arch = Math.round(env.archRadius.value);
     if (env.archLateral.known) m.lip = Math.round(env.archLateral.value);
     if (env.innerDepth.known) m.inner = Math.round(env.innerDepth.value);
+    if (env.wellCeiling.known) m.well = Math.round(env.wellCeiling.value);
     m.trav = Math.round(env.bumpTravelMm);
     renderAll();
   };
@@ -2433,7 +2496,7 @@ function renderContribute() {
   const issues = draft ? validateSub(draft) : [];
   const issueFor = k => issues.find(i => i.key === k);
   const blocking = issues.filter(i => i.severity === 'reject');
-  const cons = aggregateVariant(contribVariantKey(), loadSubs());
+  const cons = aggregateVariant(CONTRIB.vehicleId, CONTRIB.axle, CONTRIB.pkg, loadSubs());
   const v = VEHICLES.find(x => x.id === CONTRIB.vehicleId) || VEHICLES[0];
 
   const vehOpts = ['BMW', 'Mercedes-Benz', 'Porsche'].map(mk =>
@@ -2659,8 +2722,8 @@ function renderReview() {
       body += '<div class="card"><div class="chead"><h2>No variants yet</h2></div>'
         + '<div class="cbody"><p class="note" style="margin-top:0">Nothing has been submitted.</p></div></div>';
     body += keys.map(k => {
-      const c = aggregateVariant(k, subs);
       const parts = k.split('|');
+      const c = aggregateVariant(parts[0], parts[1], parts[2], subs);
       const v = VEHICLES.find(x => x.id === parts[0]);
       return '<div class="card"><div class="chead"><h2>'
         + esc((v ? v.chassis + ' ' + v.model : parts[0]) + ' · ' + parts[1] + ' · '

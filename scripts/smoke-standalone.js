@@ -84,16 +84,33 @@ const four = (who, j) => ({
   bodyOriginal:true, method:'tape_measure', status:'accepted',
   values:{ archRadiusMm:382+j, archLateralMm:88+j, innerDepthMm:165+j, travelMm:80 },
 });
-const v3 = aggregateVariant('vk', [four('alice',0), four('bob',1), four('carol',2)]);
+const v3 = aggregateVariant('e30','front','factory', [four('alice',0), four('bob',1), four('carol',2)]);
 chk('variant becomes analysable at three', v3.analysable === true);
 chk('  and says so', /returns real verdicts/.test(nextNeed(v3)));
-const v1 = aggregateVariant('vk', [four('alice',0)]);
+const v1 = aggregateVariant('e30','front','factory', [four('alice',0)]);
 chk('one submitter is not analysable', v1.analysable === false);
 chk('  and it asks for exactly what is missing', /2 more independent/.test(nextNeed(v1)));
-const vMod = aggregateVariant('vk',
+const vMod = aggregateVariant('e30','front','factory',
   [four('alice',0), four('bob',1), four('carol',2), Object.assign(four('dave',40), {bodyOriginal:false})]);
 chk('a pulled arch is held out of the consensus', vMod.excluded.length === 1);
 chk('  and has not moved the agreed figure', vMod.byKey.archRadiusMm.value === 383);
+
+console.log('--- measurement scoping ---');
+// a body dimension measured on factory springs must carry to a coilover car
+const onFactory = (who, j) => Object.assign(four(who, j), { suspensionPackage: 'factory' });
+const shared = aggregateVariant('e30','front','coilover_short_stroke',
+  [onFactory('alice',0), onFactory('bob',1), onFactory('carol',2)]);
+chk('hub-face-to-lip carries across packages', shared.byKey.archLateralMm.grade === 'community_corroborated');
+chk('hub-face-to-strut carries across packages', shared.byKey.innerDepthMm.grade === 'community_corroborated');
+chk('travel does NOT carry across packages', shared.byKey.travelMm.grade === 'unknown');
+
+// an arch radius measured low is stored against stock
+const atDrop = (who, d) => Object.assign(four(who, 0), { suspensionPackage:'factory', rideHeightDropMm: d,
+  values: { archRadiusMm: 382 - d, archLateralMm: 88, innerDepthMm: 165, travelMm: 80 } });
+const norm = aggregateVariant('e30','front','factory', [atDrop('alice',0), atDrop('bob',40), atDrop('carol',60)]);
+chk('arch radius normalises to stock height', Math.abs(norm.byKey.archRadiusMm.value - 382) < 0.01);
+chk('  and three differing ride heights still corroborate',
+  norm.byKey.archRadiusMm.grade === 'community_corroborated');
 
 console.log(bad ? '\\n*** ' + bad + ' FAILED' : '\\nALL ' + ok + ' CHECKS PASS');
 `;
