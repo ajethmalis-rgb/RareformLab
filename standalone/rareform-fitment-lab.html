@@ -218,6 +218,55 @@ footer b{color:var(--fg2)}
   margin-bottom:5px;font-size:12px;color:var(--fg)}
 .mhead .num{font-size:12px}
 #navseg button{padding:6px 11px}
+
+/* ---- simple mode ---- */
+.hero{padding-block:30px 20px}
+.hero h1{margin:0;font-size:29px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.hero p{margin:9px 0 0;font-size:15px;color:var(--fg2)}
+.picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:11px;
+  background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.pick select{margin-top:2px;font-size:13.5px;padding:9px 10px}
+.pickhint{margin:5px 0 0;font-size:11px;color:var(--mute);line-height:1.45}
+.stancerow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:13px}
+.stancerow .lb{margin:0}
+.stancerow .seg{min-width:270px}
+.ansbox{margin-top:16px;background:var(--panel);border:1px solid var(--line);
+  border-left:5px solid var(--ok);border-radius:10px;padding:18px}
+.ansbox.none{border-left-color:var(--warn)}
+.ansbox.none h3{color:var(--warn)}
+.anshead{display:flex;align-items:center;gap:11px;flex-wrap:wrap}
+.ansbox h3{margin:0;font-size:17px;font-weight:700;letter-spacing:-.01em}
+.specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1px;
+  background:var(--line);margin-top:14px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.spec{background:var(--sunk);padding:14px 15px;min-width:0}
+.specax{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;color:var(--mute)}
+.specbig{font-family:var(--mono);font-size:25px;font-weight:600;letter-spacing:-.02em;
+  margin-top:4px;color:var(--gold);white-space:nowrap}
+.specet{margin-left:9px;font-size:19px;color:var(--fg)}
+.spectyre{font-family:var(--mono);font-size:16px;margin-top:3px;color:var(--fg)}
+.specsub{font-family:var(--mono);font-size:10.5px;color:var(--mute);margin-top:5px}
+.ansnote{margin:12px 0 0;font-size:12.5px;line-height:1.55;color:var(--fg2)}
+.recipe{margin-top:12px;padding-top:11px;border-top:1px solid var(--line)}
+.recipe p{margin:4px 0 0;font-family:var(--mono);font-size:12px;color:var(--gold)}
+.alts{margin-top:13px}
+.altrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:7px}
+.altbtn{display:flex;flex-direction:column;align-items:flex-start;gap:1px;background:var(--panel);
+  border:1px solid var(--line2);border-radius:7px;padding:9px 12px;cursor:pointer;color:var(--fg2);
+  font-family:var(--mono);font-size:11px}
+.altbtn:hover{border-color:var(--gold)}
+.altbtn b{font-size:13px;color:var(--gold)}
+.viewcard{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.viewcard svg{display:block;width:100%;height:auto}
+.zoomrow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:1px solid var(--line);
+  background:var(--panel2)}
+.zoomrow input[type=range]{flex:1;min-width:0}
+.zoomlbl{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--mute);width:68px;text-align:right}
+.working{margin-top:15px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:12px 15px}
+.working summary{font-family:var(--mono);font-size:10.5px;letter-spacing:.11em;text-transform:uppercase;
+  color:var(--gold);cursor:pointer}
+.workbody{margin-top:10px}
+.disclaim{margin-top:16px;font-size:11.5px;line-height:1.6;color:var(--mute)}
 </style>
 
 <header class="top">
@@ -232,7 +281,8 @@ footer b{color:var(--fg2)}
     <div><h1>RAREFORM</h1><p>FITMENT LAB</p></div>
    </div>
    <div class="seg" id="navseg" role="group" aria-label="Section" style="margin-left:auto">
-    <button data-v="studio" aria-pressed="true">STUDIO</button>
+    <button data-v="simple" aria-pressed="true">FIT MY CAR</button>
+    <button data-v="studio" aria-pressed="false">ADVANCED</button>
     <button data-v="contribute" aria-pressed="false">CONTRIBUTE</button>
     <button data-v="review" aria-pressed="false">REVIEW</button>
    </div>
@@ -245,7 +295,9 @@ footer b{color:var(--fg2)}
 </header>
 
 <div class="wrap">
- <div id="page-studio">
+ <div id="page-simple"></div>
+
+ <div id="page-studio" hidden>
  <div id="verdict" class="verdict v-gray">
   <div style="min-width:0">
    <div class="vhead" id="vhead"></div>
@@ -1298,6 +1350,190 @@ function seedExamples() {
 }
 
 /* ============================================================
+   SIMPLE MODE — the default screen.
+
+   Pick a car, a suspension, a wheel type. Get told what to buy.
+
+   The studio evaluates a wheel you already chose. This does the
+   opposite and searches for the wheel, which is the question
+   people actually arrive with. Same engine underneath; the only
+   difference is which way round the question is asked.
+   ============================================================ */
+
+/* Cars we can actually answer for. A chassis with no factory package has
+   nothing to anchor an envelope to, so it is left out rather than listed
+   and then refused — a dropdown full of dead entries is worse than a
+   short dropdown. */
+function answerableCars() {
+  return VEHICLES.filter(v => v.pkg);
+}
+function makes() {
+  return [...new Set(answerableCars().map(v => v.make))];
+}
+function modelsFor(make) {
+  const seen = {};
+  for (const v of answerableCars().filter(x => x.make === make)) {
+    const key = v.chassis;
+    if (!seen[key]) seen[key] = { chassis: key, variants: [] };
+    seen[key].variants.push(v);
+  }
+  return Object.values(seen);
+}
+
+const SUSPENSION_CHOICES = [
+  { id: 'factory', label: 'Stock', drop: 0,
+    note: 'Factory ride height and springs.' },
+  { id: 'lowering_springs', label: 'Lowering springs', drop: 35,
+    note: 'About 35 mm down on factory dampers.' },
+  { id: 'coilover_short_stroke', label: 'Coilovers', drop: 55,
+    note: 'About 55 mm down, short-stroke with a cut bump stop.' },
+  { id: 'air_driving', label: 'Air ride', drop: 60,
+    note: 'About 60 mm down at driving height.' },
+];
+
+const WHEEL_CHOICES = [
+  { id: 'oem', label: 'OEM / one-piece', construction: 'monoblock',
+    note: 'A cast or forged one-piece wheel. Width and offset are whatever the wheel is.' },
+  { id: 'two', label: 'Two-piece', construction: 'two_piece',
+    note: 'A centre bolted into a complete rim shell.' },
+  { id: 'three', label: 'Three-piece', construction: 'three_piece',
+    note: 'Centre, outer lip and inner barrel bolted together. The offset is whatever the build makes it.' },
+];
+
+const STANCE_CHOICES = [
+  { id: 'safe', label: 'Conservative',
+    blurb: 'Most clearance. Tucked slightly inside the arch, nothing marginal.' },
+  { id: 'flush', label: 'Flush',
+    blurb: 'Tyre and lip level with the fender. The usual target.' },
+  { id: 'wide', label: 'Aggressive',
+    blurb: 'Widest that still clears. Expect to roll the arches.' },
+];
+
+const SIMPLE = {
+  make: 'BMW', chassis: 'E30', variantId: 'e30',
+  suspension: 'coilover_short_stroke',
+  wheelType: 'three',
+  diameterIn: 16,
+  stance: 'flush',
+  rolled: true,
+  result: null,
+  showWorking: false,
+};
+
+/** Envelope for a car, independent of the studio's own state. */
+function simpleEnvelope(car, axle, pkg, drop) {
+  const pk = axle === 'rear' ? (car.pkgR || car.pkg) : car.pkg;
+  const bt = mountTire(pk.sec, pk.asp, pk.d, pk.w);
+  const bw = resolveWheel(pk.w, pk.d, pk.et);
+  const bwp = widestPoint(bt, bw.rimRadiusMm, bw.overallWidthMm);
+  const gap = axle === 'front' ? car.gapF : car.gapR;
+  const tuck = axle === 'front' ? car.tuckF : car.tuckR;
+  const inner = axle === 'front' ? car.innerF : car.innerR;
+  const arch = axle === 'front' ? car.fa : car.ra;
+  const bump = (axle === 'front' ? car.travF : car.travR) || 85;
+  const g = 'estimated';
+  return {
+    architecture: arch, bumpTravelMm: bump,
+    innerLabel: axle === 'front' ? 'Strut / spring' : 'Trailing arm / spring',
+    archRadius: { known: true, grade: g, value: bt.radiusMm + gap },
+    archLateral: { known: true, grade: g, value: bw.centrePlaneX + bwp.halfWidthMm + tuck },
+    wellCeiling: { known: true, grade: g, value: bt.radiusMm + gap + 115 },
+    innerDepth: { known: true, grade: g, value: inner },
+    centreBoreMm: car.bore, hubSpigotDia: null,
+    baseWheel: bw, baseTire: bt, consensus: null,
+  };
+}
+
+/* Widths and offsets worth searching. Offsets are swept in 1 mm steps
+   because a three-piece build can land on any of them: the disc pad depth
+   is machined to whatever is needed, so there is no catalogue to snap to. */
+const WIDTHS = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11];
+
+/**
+ * Search for the wheel, rather than judging one.
+ *
+ * Every (width, offset, tyre) that physically clears is scored against
+ * the chosen stance, and the best few come back. This is the whole of
+ * simple mode: the user picks a car and a look, and the geometry picks
+ * the numbers.
+ */
+function suggestFitment(car, axle, suspId, diameterIn, stance, rolled, construction) {
+  const susp = SUSPENSION_CHOICES.find(s => s.id === suspId) || SUSPENSION_CHOICES[0];
+  const env = simpleEnvelope(car, axle, susp.id, susp.drop);
+  const st = cornerState(env.architecture, susp.id, susp.drop, 0, '', '', env.bumpTravelMm);
+  const archMod = rolled ? 'rolled' : 'untouched';
+  const baseTire = env.baseTire;
+
+  const out = [];
+  for (const widthIn of WIDTHS) {
+    /* The tyre list depends on the RIM WIDTH, not on the offset, so it is
+       hoisted out of the offset sweep. Rebuilding it inside the inner loop
+       repeated the same search ~40 times per width and was most of the
+       runtime. */
+    const tyres = findTires(diameterIn, widthIn, baseTire, 3.5, 'any',
+      stance !== 'wide').slice(0, 3);   // only the aggressive stance tolerates stretch
+    if (!tyres.length) continue;
+
+    // a sensible offset window: further out pokes absurdly, further in
+    // fouls the strut on every car here
+    for (let et = -14; et <= 58; et += 2) {
+      const wheel = resolveWheel(widthIn, diameterIn, et);
+      for (const tc of tyres) {
+        const cl = analyse(env, wheel, tc.tire, st, archMod);
+        // a predicted hit is out, whatever the stance
+        if (cl.results.some(r => r.kind === 'clearance' && r.modelled === 'interference')) continue;
+        const gaps = cl.results.filter(r => r.kind === 'clearance' && r.d !== null);
+        const worst = gaps.length ? Math.min(...gaps.map(r => r.d)) : 999;
+        /* Floor on what may be recommended at all. This is advice someone
+           will spend thousands acting on, so a result that only just
+           squeaks past is not a recommendation; the conservative stance
+           demands real margin on top. */
+        const floor = stance === 'safe' ? 18 : stance === 'flush' ? 12 : 9;
+        if (worst < floor) continue;
+        const poke = isFinite(cl.pokeMm) ? cl.pokeMm : 0;
+        const stretch = Math.abs(tc.tire.stretchIn);
+
+        let score;
+        if (stance === 'safe')       score = worst * 2.2 - Math.max(0, poke) * 3 - stretch * 20 + widthIn * 1.5;
+        else if (stance === 'flush') score = 60 - Math.abs(poke) * 5 + widthIn * 3 + worst * 0.9 - stretch * 8;
+        else                         score = widthIn * 12 + Math.max(0, poke) * 0.8 + worst * 0.2 - stretch * 3;
+
+        out.push({ widthIn, et, wheel, tire: tc.tire, cl, worst: r2(worst, 1),
+          poke: r2(poke, 1), stretch: r2(tc.tire.stretchIn, 2), score });
+      }
+    }
+  }
+  out.sort((a, b) => b.score - a.score);
+
+  // keep the top few, but never two that are the same width and offset
+  const picked = [], seen = {};
+  for (const o of out) {
+    const key = o.widthIn + '|' + o.et;
+    if (seen[key]) continue;
+    seen[key] = 1;
+    picked.push(o);
+    if (picked.length === 3) break;
+  }
+  return { env, state: st, options: picked, drop: susp.drop };
+}
+
+/** For a 2- or 3-piece, what the builder machines to land that offset. */
+function buildRecipe(widthIn, et, construction) {
+  if (construction === 'monoblock') return null;
+  const pad = padDepthForEt(widthIn, et);
+  if (construction === 'two_piece')
+    return { pad: r2(pad, 2), shell: r2(widthIn, 2),
+      text: 'A ' + fmt(widthIn, 1) + '" shell with the centre set ' + fmt(pad, 2) + '" in from the outer flange.' };
+  // split the width into a lip and a barrel, allowing for the mating overlap
+  const total = widthIn + mmToIn(MATE_MM * 2);
+  const lip = Math.max(1.5, Math.min(5, Math.round((pad - 0.45) * 2) / 2));
+  const barrel = r2(total - lip, 2);
+  return { pad: r2(pad, 2), lip: r2(lip, 2), barrel,
+    text: fmt(lip, 1) + '" outer lip + ' + fmt(barrel, 1) + '" inner barrel, centre machined to '
+      + fmt(pad, 2) + '" pad depth.' };
+}
+
+/* ============================================================
    VEHICLE LIBRARY
 
    Entries with a factory package get an ESTIMATED envelope, anchored so
@@ -1422,7 +1658,7 @@ const FINISHES = [
    STATE
    ============================================================ */
 const S = {
-  page: 'studio',
+  page: 'simple',
   vehicleId: 'e30',
   axle: 'front',
   pkg: 'factory',
@@ -2342,6 +2578,7 @@ function bindSeg(id, fn) {
 function init() {
   loadSubs();
   seedExamples();
+  computeSuggestion();
   [...document.querySelectorAll('#navseg button')].forEach(b =>
     b.onclick = () => { S.page = b.dataset.v; renderPage(); });
   $('vehsel').onchange = e => { S.vehicleId = e.target.value; renderAll(); };
@@ -2772,7 +3009,8 @@ function renderReview() {
 
 /** Single-page routing: one of three views is visible at a time. */
 function renderPage() {
-  const page = S.page || 'studio';
+  const page = S.page || 'simple';
+  document.getElementById('page-simple').hidden = page !== 'simple';
   document.getElementById('page-studio').hidden = page !== 'studio';
   document.getElementById('page-contribute').hidden = page !== 'contribute';
   document.getElementById('page-review').hidden = page !== 'review';
@@ -2782,9 +3020,544 @@ function renderPage() {
   // carry their own axle context
   const ax = document.getElementById('axleseg');
   if (ax) ax.hidden = page !== 'studio';
-  if (page === 'studio') renderAll();
+  const ft = document.querySelector('footer');
+  if (ft) ft.hidden = page === 'simple';   // simple mode carries its own, shorter caveat
+  if (page === 'simple') renderSimple();
+  else if (page === 'studio') renderAll();
   else if (page === 'contribute') renderContribute();
   else renderReview();
+}
+
+/* ============================================================
+   THE CAMERA MOVE
+   Close on the wheel and fender, pulling back to the whole car.
+
+   What is to scale and what is not, because the difference matters:
+
+     TO SCALE, from the engine   tyre diameter and section, rim
+                                 diameter, the lip's position across
+                                 the car, the arch radius, the gap,
+                                 poke and tuck, camber, ride height.
+                                 Everything the fitment turns on.
+
+     SCHEMATIC                   the car's own outline. These are
+                                 proportions for a body style, scaled
+                                 to the wheelbase; they are not a
+                                 likeness of any particular car and
+                                 nothing is computed from them.
+
+   The wheel is engineering. The car around it is context, and the
+   figure says so.
+   ============================================================ */
+
+/* Approximate wheelbases, for DRAWING ONLY. Nothing is calculated from
+   these; they place the rear wheel and set the body's length so the
+   proportions read correctly. Treat them as sketch dimensions. */
+const WHEELBASE_MM = {
+  E10: 2500, E21: 2563, E30: 2570, E28: 2626, E24: 2626, E34: 2761,
+  E32: 2833, E36: 2700, E9: 2625,
+  W108: 2750, W113: 2400, W123: 2795, W124: 2800, C126: 2850,
+  W201: 2665, R107: 2460,
+  '901 LWB': 2271, 'G-body': 2271, 930: 2272, 964: 2272, 944: 2400, 928: 2500,
+};
+const BODY_STYLE = {
+  Coupe: 'coupe', Saloon: 'saloon', Roadster: 'roadster',
+};
+
+/** Projection: a gentle yaw as the camera pulls back, for depth. */
+function proj(x, y, z, yaw) {
+  const k = Math.sin(yaw);
+  return { x: x + z * k * 0.55, y: y - z * k * 0.12 };
+}
+
+/**
+ * Body outline for a style, in millimetres, with the front hub at x = 0
+ * and the ground at y = 0. Built from the wheelbase so the proportions
+ * stay honest to the car's stance even though the shape is generic.
+ */
+function bodyOutline(style, wb, dropMm, trackHalf) {
+  const noseF = wb * 0.30, tailR = wb * 0.32;
+  /* Heights are measured from the GROUND, which is the only datum that
+     makes sense here. Deriving the sill from the tyre radius instead put
+     it above hub height and left the wheels hanging below the car. */
+  const sill = Math.max(78, 165 - dropMm * 0.62);
+  const beltline = Math.max(sill + 300, 880 - dropMm);
+  const roof = beltline + (style === 'roadster' ? 95 : (style === 'coupe' ? 395 : 450));
+  const xF = noseF, xR = -(wb + tailR);
+
+  // windscreen and backlight angles differ by style; this is what makes a
+  // coupe read as a coupe rather than a box with a lid
+  const wsBase = -wb * 0.12, wsTop = -wb * 0.40;
+  const blTop = style === 'coupe' ? -wb * 0.80 : -wb * 0.74;
+  const blBase = style === 'coupe' ? -(wb + tailR * 0.55) : -(wb + tailR * 0.25);
+
+  const pts = [
+    [xF, sill + 40], [xF + 30, beltline - 120], [xF - 10, beltline - 40],
+    [wsBase, beltline],
+  ];
+  if (style !== 'roadster') {
+    pts.push([wsTop, roof], [blTop, roof], [blBase, beltline]);
+  } else {
+    pts.push([wsTop, beltline + 120], [blTop, beltline + 60], [blBase, beltline]);
+  }
+  pts.push([xR + 20, beltline - 30], [xR, beltline - 140], [xR, sill + 30],
+    [xR + 60, sill], [-wb * 0.5, sill - 10], [xF - 60, sill]);
+  return { pts, sill, beltline, roof, xF, xR, trackHalf };
+}
+
+/**
+ * The whole figure. `zoom` runs 0 (tight on the front arch) to 1 (the
+ * entire car). Yaw follows it, so pulling back also swings the camera
+ * round a little.
+ */
+function drawScene(car, front, rear, zoom) {
+  const W = 900, H = 560;
+  const wb = WHEELBASE_MM[car.chassis] || 2600;
+  const style = BODY_STYLE[car.body] || 'saloon';
+
+  const fT = front.tire, fW = front.wheel;
+  const rT = rear.tire, rW = rear.wheel;
+  const rideF = fT.radiusMm, rideR = rT.radiusMm;
+  const drop = front.drop || 0;
+
+  const body = bodyOutline(style, wb, drop, 0);
+  const yaw = zoom * 0.42;
+
+  /* Camera window.
+     The near view has to frame the WHEEL AND THE FENDER, which is the
+     point of the close-up, so it is sized from the height it must contain
+     — the whole tyre plus the arch above it — and only then converted to
+     a width. Sizing it by width first made the window shorter than the
+     tyre is tall and cropped the arch straight out of frame. */
+  const archRf = front.env.archRadius.value - (front.drop || 0);
+  const nearH = Math.max(fT.diameterMm, archRf + fT.radiusMm) * 1.26;
+  const nearW = nearH * (W / H);
+  const farW = (wb + wb * 0.72) * 1.18;
+  const t = zoom * zoom * (3 - 2 * zoom);             // ease
+  const viewW = nearW + (farW - nearW) * t;
+  const viewH = viewW * (H / W);
+  // framed a little above the hub, so the arch and the gap are in shot
+  const cxNear = 0, cyNear = fT.radiusMm * 1.06;
+  const cxFar = -wb * 0.5, cyFar = body.roof * 0.46;
+  const camX = cxNear + (cxFar - cxNear) * t;
+  const camY = cyNear + (cyFar - cyNear) * t;
+
+  const sc = W / viewW;
+  const PX = (mx, my) => ({
+    x: W / 2 + (mx - camX) * sc,
+    y: H / 2 - (my - camY) * sc,
+  });
+
+  const squash = Math.cos(yaw);
+  let s = '';
+
+  s += '<defs>'
+    + '<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0" stop-color="var(--panel2)"/><stop offset="1" stop-color="var(--sunk)"/></linearGradient>'
+    + '<linearGradient id="paint" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0" stop-color="#5d6773"/><stop offset=".55" stop-color="#3d4651"/>'
+    + '<stop offset="1" stop-color="#2a313a"/></linearGradient>'
+    + '<linearGradient id="rimmetal" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0" stop-color="#e8eef4"/><stop offset=".45" stop-color="#aab4bf"/>'
+    + '<stop offset=".6" stop-color="#ccd4dc"/><stop offset="1" stop-color="#79838f"/></linearGradient>'
+    + '</defs>';
+  s += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#sky)"/>';
+
+  // ground
+  const g0 = PX(body.xR - 3000, 0), g1 = PX(body.xF + 3000, 0);
+  s += '<line x1="' + fmt(g0.x, 1) + '" y1="' + fmt(g0.y, 1) + '" x2="' + fmt(g1.x, 1)
+    + '" y2="' + fmt(g1.y, 1) + '" stroke="var(--line2)" stroke-width="1.5"/>';
+
+  /* --- body. Drawn before the wheels so the arches read as cut-outs. */
+  const far = yaw * 1200;
+  if (zoom > 0.08) {
+    const fade = Math.min(1, (zoom - 0.08) / 0.22);
+    // far side, pushed back by the yaw
+    const farPts = body.pts.map(([x, y]) => {
+      const q = proj(x, y, far, yaw); const p = PX(q.x, q.y); return p.x + ',' + p.y;
+    }).join(' ');
+    s += '<polygon points="' + farPts + '" fill="#232a32" opacity="' + fmt(0.5 * fade, 2) + '"/>';
+    const nearPts = body.pts.map(([x, y]) => {
+      const p = PX(x, y); return fmt(p.x, 1) + ',' + fmt(p.y, 1);
+    }).join(' ');
+    s += '<polygon points="' + nearPts + '" fill="url(#paint)" stroke="var(--line2)" stroke-width="1" opacity="' + fmt(fade, 2) + '"/>';
+    // a glass band, so the greenhouse reads
+    if (style !== 'roadster') {
+      const gp = [[-wb * 0.14, body.beltline + 20], [-wb * 0.38, body.roof - 30],
+        [-wb * 0.78, body.roof - 30], [-wb * 0.80, body.beltline + 20]]
+        .map(([x, y]) => { const p = PX(x, y); return fmt(p.x, 1) + ',' + fmt(p.y, 1); }).join(' ');
+      s += '<polygon points="' + gp + '" fill="#1b2128" opacity="' + fmt(0.75 * fade, 2) + '"/>';
+    }
+  }
+
+  /* --- one corner: arch cut-out, tyre, rim, face. */
+  const bodySill = body.sill;
+  function corner(cx, A, isFront) {
+    const T = A.tire, Wl = A.wheel, env = A.env, cl = A.cl, st = A.state;
+    const hubY = T.radiusMm;
+    const archR = env.archRadius.value - (A.drop || 0);
+    const lipX = env.archLateral.value;
+    const vcol = cl.overall === 'interference' ? 'var(--bad)'
+      : cl.overall === 'marginal' ? 'var(--warn)' : 'var(--ok)';
+
+    let out = '';
+    // The arch is drawn at every zoom level. It was gated behind the body
+    // fade, which meant the close-up — the one view that exists to show the
+    // wheel against the fender — had no fender in it at all.
+    {
+      const steps = 26, ap = [];
+      for (let i = 0; i <= steps; i++) {
+        const a = Math.PI * (i / steps);
+        const p = PX(cx - Math.cos(a) * archR, hubY + Math.sin(a) * archR);
+        ap.push(fmt(p.x, 1) + ',' + fmt(p.y, 1));
+      }
+      /* Punch the arch through the bodywork, closing along the SILL rather
+         than the ground. Closing at ground level filled a rectangle down to
+         the road behind every wheel. */
+      const sillY = bodySill;
+      const pL = PX(cx - archR, sillY), pR = PX(cx + archR, sillY);
+      if (zoom > 0.08)
+        out += '<polygon points="' + fmt(pL.x, 1) + ',' + fmt(pL.y, 1) + ' ' + ap.join(' ')
+          + ' ' + fmt(pR.x, 1) + ',' + fmt(pR.y, 1) + '" fill="var(--sunk)"/>';
+      // fender skin running out from the lip, so the close-up reads as bodywork
+      if (zoom < 0.5) {
+        const fade = 1 - zoom / 0.5;
+        const l0 = PX(cx - archR, hubY), l1 = PX(cx - archR - 900, hubY + 120);
+        const r0b = PX(cx + archR, hubY), r1b = PX(cx + archR + 900, hubY + 120);
+        out += '<path d="M' + fmt(l1.x, 1) + ',' + fmt(l1.y, 1) + ' L' + fmt(l0.x, 1) + ',' + fmt(l0.y, 1)
+          + '" stroke="var(--line2)" stroke-width="2" fill="none" opacity="' + fmt(fade * 0.8, 2) + '"/>';
+        out += '<path d="M' + fmt(r0b.x, 1) + ',' + fmt(r0b.y, 1) + ' L' + fmt(r1b.x, 1) + ',' + fmt(r1b.y, 1)
+          + '" stroke="var(--line2)" stroke-width="2" fill="none" opacity="' + fmt(fade * 0.8, 2) + '"/>';
+      }
+      out += '<polyline points="' + ap.join(' ') + '" fill="none" stroke="' + vcol
+        + '" stroke-width="' + fmt(Math.max(1.4, 2.6 * (1 - zoom * 0.5)), 1) + '" stroke-linecap="round" opacity=".92"/>';
+    }
+
+    // tyre, rim, face. The camber tilt is real and so is every radius.
+    const c = PX(cx, hubY);
+    const rT2 = T.radiusMm * sc, rR = Wl.rimRadiusMm * sc;
+    const tilt = -st.camberDeg;
+    out += '<g transform="translate(' + fmt(c.x, 1) + ',' + fmt(c.y, 1) + ') rotate(' + fmt(tilt, 2) + ')">';
+    out += '<ellipse rx="' + fmt(rT2 * squash, 1) + '" ry="' + fmt(rT2, 1)
+      + '" fill="var(--rubber)" stroke="var(--line2)" stroke-width="1"/>';
+    out += '<ellipse rx="' + fmt(rR * squash, 1) + '" ry="' + fmt(rR, 1) + '" fill="url(#rimmetal)"/>';
+    const faceR = rR * 0.87;
+    out += '<ellipse rx="' + fmt(faceR * squash, 1) + '" ry="' + fmt(faceR, 1) + '" fill="var(--rubber2)"/>';
+    /* Spokes as a crossed mesh rather than radial lines. Twenty thin
+       radials read as a sunburst, not a wheel; two opposing sets at a
+       shallow tilt read as the lattice these wheels actually have. */
+    const spokes = zoom < 0.55 ? 11 : 7;
+    const gold = 'var(--gold)';
+    const r0 = faceR * 0.44, r1 = faceR * 0.98;
+    const wdt = Math.max(1.3, faceR * 0.052);
+    for (const dir of [0.26, -0.26]) {
+      for (let i = 0; i < spokes; i++) {
+        const a = (i / spokes) * Math.PI * 2 + (dir > 0 ? 0 : Math.PI / spokes);
+        const xa = Math.cos(a) * r0, ya = Math.sin(a) * r0;
+        const xb = Math.cos(a + dir) * r1, yb = Math.sin(a + dir) * r1;
+        out += '<line x1="' + fmt(xa * squash, 1) + '" y1="' + fmt(ya, 1)
+          + '" x2="' + fmt(xb * squash, 1) + '" y2="' + fmt(yb, 1)
+          + '" stroke="' + gold + '" stroke-width="' + fmt(wdt, 1) + '" stroke-linecap="round"/>';
+      }
+    }
+    out += '<ellipse rx="' + fmt(faceR * 0.26 * squash, 1) + '" ry="' + fmt(faceR * 0.26, 1) + '" fill="' + gold + '"/>';
+    out += '</g>';
+    return out;
+  }
+
+  s += corner(0, front, true);
+  s += corner(-wb, rear, false);
+
+  /* --- close-up callouts, faded out as the camera pulls back */
+  if (zoom < 0.42) {
+    const a = 1 - zoom / 0.42;
+    const T = front.tire, env = front.env, cl = front.cl;
+    const archR = env.archRadius.value - (front.drop || 0);
+    const gapMm = archR - T.radiusMm;
+    /* Callout offset to one side with a leader, rather than stacked on the
+       arch line where it sat on top of the very thing it measures. */
+    const offX = -T.radiusMm * 0.62;
+    const top = PX(offX, T.radiusMm * 2);
+    const lip = PX(offX, T.radiusMm + archR);
+    s += '<g opacity="' + fmt(a, 2) + '">';
+    s += '<line x1="' + fmt(top.x, 1) + '" y1="' + fmt(top.y, 1) + '" x2="' + fmt(lip.x, 1)
+      + '" y2="' + fmt(lip.y, 1) + '" stroke="var(--gold)" stroke-width="1.8"/>';
+    s += '<line x1="' + fmt(top.x - 7, 1) + '" y1="' + fmt(top.y, 1) + '" x2="' + fmt(top.x + 7, 1)
+      + '" y2="' + fmt(top.y, 1) + '" stroke="var(--gold)" stroke-width="1.4"/>';
+    s += '<line x1="' + fmt(lip.x - 7, 1) + '" y1="' + fmt(lip.y, 1) + '" x2="' + fmt(lip.x + 7, 1)
+      + '" y2="' + fmt(lip.y, 1) + '" stroke="var(--gold)" stroke-width="1.4"/>';
+    const pk = isFinite(cl.pokeMm) ? cl.pokeMm : 0;
+    const ty = (top.y + lip.y) / 2;
+    s += '<text x="' + fmt(top.x - 14, 1) + '" y="' + fmt(ty - 2, 1)
+      + '" class="dimg" text-anchor="end">GAP ' + fmt(gapMm, 0) + ' mm</text>';
+    s += '<text x="' + fmt(top.x - 14, 1) + '" y="' + fmt(ty + 15, 1)
+      + '" class="dim2" text-anchor="end">'
+      + (pk >= 0 ? fmt(pk, 0) + ' mm proud of the arch' : fmt(-pk, 0) + ' mm tucked in') + '</text>';
+    s += '</g>';
+  }
+
+  s += '<text x="18" y="22" class="dim">'
+    + (zoom < 0.3 ? 'WHEEL AND FENDER · TO SCALE'
+      : zoom < 0.75 ? 'FRONT CORNER' : esc(car.chassis + ' · ' + car.model + ' · schematic body, wheels to scale'))
+    + '</text>';
+
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="'
+    + esc('Wheel and fender for the ' + car.chassis + ' ' + car.model + ', drawn to scale, with the car body as a schematic')
+    + '">' + s + '</svg>';
+}
+
+/* ============================================================
+   SIMPLE MODE — the screen
+   ============================================================ */
+
+const BODY_BY_CHASSIS = {
+  E10: 'Coupe', E21: 'Coupe', E30: 'Coupe', E9: 'Coupe', E24: 'Coupe',
+  E28: 'Saloon', E34: 'Saloon', E32: 'Saloon', E36: 'Coupe',
+  W108: 'Saloon', W123: 'Coupe', W124: 'Saloon', C126: 'Coupe', W201: 'Saloon',
+  W113: 'Roadster', R107: 'Roadster',
+  '901 LWB': 'Coupe', 'G-body': 'Coupe', 930: 'Coupe', 964: 'Coupe',
+  944: 'Coupe', 928: 'Coupe',
+};
+
+let ZOOM = 0;
+let ZOOM_TIMER = null;
+
+function simpleCar() {
+  return VEHICLES.find(v => v.id === SIMPLE.variantId) || answerableCars()[0];
+}
+
+/** Run the search for both axles and cache it. */
+function computeSuggestion() {
+  const car = simpleCar();
+  const wt = WHEEL_CHOICES.find(w => w.id === SIMPLE.wheelType);
+  const front = suggestFitment(car, 'front', SIMPLE.suspension, SIMPLE.diameterIn,
+    SIMPLE.stance, SIMPLE.rolled, wt.construction);
+  const rear = suggestFitment(car, 'rear', SIMPLE.suspension, SIMPLE.diameterIn,
+    SIMPLE.stance, SIMPLE.rolled, wt.construction);
+  SIMPLE.result = { car, front, rear, wt };
+  return SIMPLE.result;
+}
+
+/** Everything the scene needs for one corner, from one option. */
+function cornerFor(side, idx) {
+  const r = SIMPLE.result;
+  const s = r[side];
+  const o = s.options[idx] || s.options[0];
+  if (!o) return null;
+  return { tire: o.tire, wheel: o.wheel, env: s.env, cl: o.cl, state: s.state,
+    drop: s.drop, option: o };
+}
+
+function renderSimple() {
+  const r = SIMPLE.result || computeSuggestion();
+  const car = r.car;
+  car.body = BODY_BY_CHASSIS[car.chassis] || 'Saloon';
+  const f = cornerFor('front', 0), rr = cornerFor('rear', 0);
+
+  const sel = (id, label, options, value, hint) =>
+    '<div class="pick"><label class="lb" for="' + id + '">' + label + '</label>'
+    + '<select id="' + id + '">' + options + '</select>'
+    + (hint ? '<p class="pickhint">' + esc(hint) + '</p>' : '') + '</div>';
+
+  const makeOpts = makes().map(m => opt(m, m, SIMPLE.make)).join('');
+  const models = modelsFor(SIMPLE.make);
+  const modelOpts = models.map(m => opt(m.chassis, m.chassis, SIMPLE.chassis)).join('');
+  const thisModel = models.find(m => m.chassis === SIMPLE.chassis) || models[0];
+  const variantOpts = thisModel.variants
+    .map(v => opt(v.id, v.model + '  ' + v.years, SIMPLE.variantId)).join('');
+  const suspOpts = SUSPENSION_CHOICES.map(s => opt(s.id, s.label, SIMPLE.suspension)).join('');
+  const wheelOpts = WHEEL_CHOICES.map(w => opt(w.id, w.label, SIMPLE.wheelType)).join('');
+  const diaOpts = [15, 16, 17, 18, 19].map(d => opt(d, d + ' inch', SIMPLE.diameterIn)).join('');
+
+  const susp = SUSPENSION_CHOICES.find(s => s.id === SIMPLE.suspension);
+
+  // ---- the answer
+  let answer;
+  if (!f || !rr) {
+    answer = '<div class="ansbox none"><h3>Nothing clears at this size</h3>'
+      + '<p>No width and offset in ' + SIMPLE.diameterIn + ' inch clears on this car at '
+      + esc(susp.label.toLowerCase()) + ' ride height with these settings. '
+      + 'Try a smaller diameter, a less aggressive stance, or allow rolled arches.</p></div>';
+  } else {
+    const spec = (c, lbl) => {
+      const o = c.option;
+      return '<div class="spec">'
+        + '<div class="specax">' + lbl + '</div>'
+        + '<div class="specbig">' + fmt(o.widthIn, 1) + 'J &times; ' + SIMPLE.diameterIn
+        + '<span class="specet">ET' + fmt(o.et, 0) + '</span></div>'
+        + '<div class="spectyre">' + o.tire.section + '/' + o.tire.aspect + 'R' + SIMPLE.diameterIn + '</div>'
+        + '<div class="specsub">backspacing ' + fmt(o.wheel.backspacingIn, 2) + '&quot; &middot; '
+        + fmt(o.worst, 0) + ' mm tightest clearance</div>'
+        + '</div>';
+    };
+    const sameBoth = f.option.widthIn === rr.option.widthIn && f.option.et === rr.option.et
+      && f.option.tire.section === rr.option.tire.section;
+    answer = '<div class="ansbox">'
+      + '<div class="anshead"><h3>Fit this</h3>'
+      + '<span class="chip t-ok">CLEARS</span></div>'
+      + '<div class="specs">' + spec(f, 'FRONT') + spec(rr, 'REAR') + '</div>'
+      + '<p class="ansnote">' + (sameBoth
+        ? 'Square setup: the same wheel on all four corners.'
+        : 'Staggered: the rear is wider or sits differently, which is what this car wants.')
+      + ' ' + esc(susp.note) + (SIMPLE.rolled ? ' Assumes the arches are rolled.' : ' No arch work assumed.')
+      + '</p>';
+    const recipe = buildRecipe(f.option.widthIn, f.option.et, r.wt.construction);
+    if (recipe)
+      answer += '<div class="recipe"><span class="lbl">How the front is built</span>'
+        + '<p>' + esc(recipe.text) + '</p></div>';
+    answer += '</div>';
+  }
+
+  // ---- alternatives
+  let alts = '';
+  if (f && r.front.options.length > 1) {
+    alts = '<div class="alts"><span class="lbl">Other sizes that clear</span><div class="altrow">'
+      + r.front.options.slice(1).map((o, i) =>
+        '<button class="altbtn" data-i="' + (i + 1) + '">'
+        + '<b>' + fmt(o.widthIn, 1) + 'J ET' + fmt(o.et, 0) + '</b>'
+        + '<span>' + o.tire.section + '/' + o.tire.aspect + '</span>'
+        + '<span class="mute">' + fmt(o.worst, 0) + ' mm</span></button>').join('')
+      + '</div></div>';
+  }
+
+  document.getElementById('page-simple').innerHTML =
+    '<div class="hero">'
+    + '<h1>What wheels fit my car?</h1>'
+    + '<p>Pick the car and how it sits. You get the size, the offset and the tyre.</p>'
+    + '</div>'
+
+    + '<div class="picker">'
+    + sel('s_make', 'Make', makeOpts, SIMPLE.make)
+    + sel('s_model', 'Model', modelOpts, SIMPLE.chassis)
+    + sel('s_variant', 'Spec and year', variantOpts, SIMPLE.variantId)
+    + sel('s_susp', 'Suspension', suspOpts, SIMPLE.suspension)
+    + sel('s_wheel', 'Wheel type', wheelOpts, SIMPLE.wheelType)
+    + sel('s_dia', 'Wheel size', diaOpts, SIMPLE.diameterIn)
+    + '</div>'
+
+    + '<div class="stancerow">'
+    + '<span class="lb">Look</span>'
+    + '<div class="seg" id="s_stance">'
+    + STANCE_CHOICES.map(s => '<button data-v="' + s.id + '" aria-pressed="'
+        + (SIMPLE.stance === s.id) + '">' + s.label.toUpperCase() + '</button>').join('')
+    + '</div>'
+    + '<label class="chk" style="margin:0 0 0 auto"><input type="checkbox" id="s_rolled"'
+    + (SIMPLE.rolled ? ' checked' : '') + '><span>Arches rolled</span></label>'
+    + '</div>'
+    + '<p class="pickhint" style="margin-top:6px">'
+    + esc((STANCE_CHOICES.find(s => s.id === SIMPLE.stance) || {}).blurb || '') + '</p>'
+
+    + answer
+    + alts
+
+    + '<div class="viewcard">'
+    + '<div id="s_scene"></div>'
+    + '<div class="zoomrow">'
+    + '<button class="btn" id="s_play">▶ PLAY</button>'
+    + '<input type="range" id="s_zoom" min="0" max="100" value="' + Math.round(ZOOM * 100) + '">'
+    + '<span class="zoomlbl" id="s_zoomlbl">wheel</span>'
+    + '</div>'
+    + '</div>'
+
+    + '<details class="working"><summary>Show the working</summary>'
+    + '<div class="workbody" id="s_working"></div></details>'
+
+    + '<p class="disclaim">The wheel, tyre, arch and every clearance are to scale and come from the '
+    + 'geometry engine. The car body in the picture is a schematic for its body style, not a likeness, '
+    + 'and nothing is calculated from it. Chassis dimensions are reference estimates, so treat these as '
+    + 'a shortlist to test fit, not a guarantee — one assembled wheel on the car before the other '
+    + 'three are built.</p>';
+
+  renderScene();
+  renderWorking();
+  wireSimple();
+}
+
+function renderScene() {
+  const f = cornerFor('front', 0), rr = cornerFor('rear', 0);
+  const el = document.getElementById('s_scene');
+  if (!el) return;
+  if (!f || !rr) { el.innerHTML = '<p class="note" style="padding:18px">No fitment to draw.</p>'; return; }
+  el.innerHTML = drawScene(simpleCar(), f, rr, ZOOM);
+  const lbl = document.getElementById('s_zoomlbl');
+  if (lbl) lbl.textContent = ZOOM < 0.3 ? 'wheel' : ZOOM < 0.75 ? 'corner' : 'whole car';
+}
+
+function renderWorking() {
+  const el = document.getElementById('s_working');
+  if (!el) return;
+  const f = cornerFor('front', 0);
+  if (!f) { el.innerHTML = ''; return; }
+  const o = f.option, w = o.wheel;
+  el.innerHTML =
+    row('Finished width', fmt(o.widthIn, 2) + 'J')
+    + row('Offset', 'ET' + fmt(o.et, 0))
+    + row('Backspacing', fmt(w.backspacingIn, 3) + '" (' + fmt(w.backspacingMm, 1) + ' mm)')
+    + row('Frontspacing', fmt(w.frontspacingIn, 3) + '"')
+    + row('Tyre as mounted', fmt(o.tire.sectionMm, 0) + ' mm wide, ' + fmt(o.tire.diameterMm, 0) + ' mm tall')
+    + row('Sidewall', o.tire.sidewall.label)
+    + row('Camber at this height', fmt(f.state.camberDeg, 2) + '°')
+    + row('Tightest clearance', fmt(o.worst, 1) + ' mm')
+    + row('Poke past the fender', (o.poke >= 0 ? '+' : '') + fmt(o.poke, 0) + ' mm')
+    + '<p class="note">Every clearance is checked at rest, at half bump and at full compression on the '
+    + 'stop. The full engineering view, the builder RFQ and the measurement workflow are in '
+    + '<b>Advanced</b>.</p>';
+}
+
+function wireSimple() {
+  const on = (id, fn) => { const e = document.getElementById(id); if (e) e.onchange = ev => fn(ev.target.value); };
+
+  on('s_make', v => {
+    SIMPLE.make = v;
+    const m = modelsFor(v)[0];
+    SIMPLE.chassis = m.chassis; SIMPLE.variantId = m.variants[0].id;
+    computeSuggestion(); renderSimple();
+  });
+  on('s_model', v => {
+    SIMPLE.chassis = v;
+    const m = modelsFor(SIMPLE.make).find(x => x.chassis === v);
+    SIMPLE.variantId = m.variants[0].id;
+    computeSuggestion(); renderSimple();
+  });
+  on('s_variant', v => { SIMPLE.variantId = v; computeSuggestion(); renderSimple(); });
+  on('s_susp', v => { SIMPLE.suspension = v; computeSuggestion(); renderSimple(); });
+  on('s_wheel', v => { SIMPLE.wheelType = v; computeSuggestion(); renderSimple(); });
+  on('s_dia', v => { SIMPLE.diameterIn = Number(v); computeSuggestion(); renderSimple(); });
+
+  const rolled = document.getElementById('s_rolled');
+  if (rolled) rolled.onchange = e => { SIMPLE.rolled = e.target.checked; computeSuggestion(); renderSimple(); };
+
+  [...document.querySelectorAll('#s_stance button')].forEach(b =>
+    b.onclick = () => { SIMPLE.stance = b.dataset.v; computeSuggestion(); renderSimple(); });
+
+  [...document.querySelectorAll('.altbtn')].forEach(b =>
+    b.onclick = () => {
+      const i = Number(b.dataset.i);
+      const r = SIMPLE.result;
+      // promote the chosen alternative to the headline
+      const pick = r.front.options.splice(i, 1)[0];
+      r.front.options.unshift(pick);
+      renderSimple();
+    });
+
+  const z = document.getElementById('s_zoom');
+  if (z) z.oninput = e => { ZOOM = Number(e.target.value) / 100; renderScene(); };
+
+  const play = document.getElementById('s_play');
+  if (play) play.onclick = () => {
+    if (ZOOM_TIMER) { clearInterval(ZOOM_TIMER); ZOOM_TIMER = null; play.textContent = '▶ PLAY'; return; }
+    play.textContent = '■ STOP';
+    let v = 0;
+    ZOOM = 0; renderScene();
+    ZOOM_TIMER = setInterval(() => {
+      v += 0.022;
+      if (v >= 1) { v = 1; clearInterval(ZOOM_TIMER); ZOOM_TIMER = null; play.textContent = '▶ PLAY'; }
+      ZOOM = v;
+      const sl = document.getElementById('s_zoom');
+      if (sl) sl.value = String(Math.round(v * 100));
+      renderScene();
+    }, 36);
+  };
 }
 
 </script>
